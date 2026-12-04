@@ -1071,7 +1071,7 @@ class ProductController extends Controller{
 
         try {
             $sql = "SELECT CODART FROM F_ART";
-            $exec = $this->conn->prepare($sql);
+            $exec = $this->con->prepare($sql);
             $exec->execute();
 
             $existentes = [];
@@ -1085,12 +1085,12 @@ class ProductController extends Controller{
             }
 
             $sql = "SELECT CODALM FROM F_ALM";
-            $exec = $this->conn->prepare($sql);
+            $exec = $this->con->prepare($sql);
             $exec->execute();
             $almacenes = $exec->fetchAll(\PDO::FETCH_ASSOC);
 
             $sql = "SELECT CODTAR FROM F_TAR";
-            $exec = $this->conn->prepare($sql);
+            $exec = $this->con->prepare($sql);
             $exec->execute();
             $tarifas = $exec->fetchAll(\PDO::FETCH_ASSOC);
 
@@ -1193,7 +1193,7 @@ class ProductController extends Controller{
                             ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
                         )";
 
-                        $exec = $this->conn->prepare($sql);
+                        $exec = $this->con->prepare($sql);
                         $resultado = $exec->execute($articulofs);
 
                         if (!$resultado) {
@@ -1203,7 +1203,7 @@ class ProductController extends Controller{
                             ARTSTO, ALMSTO, MINSTO, MAXSTO, ACTSTO, DISSTO
                         ) VALUES (?, ?, ?, ?, ?, ?)";
 
-                        $execSto = $this->conn->prepare($insertsto);
+                        $execSto = $this->con->prepare($insertsto);
                         foreach ($almacenes as $alm) {
                             $execSto->execute([
                                 $codigo,
@@ -1217,7 +1217,7 @@ class ProductController extends Controller{
                         $insertlta = "INSERT INTO F_LTA (
                             TARLTA, ARTLTA, MARLTA, PRELTA
                         ) VALUES (?, ?, ?, ?)";
-                        $execLta = $this->conn->prepare($insertlta);
+                        $execLta = $this->con->prepare($insertlta);
                         foreach ($tarifas as $price) {
                             $execLta->execute([
                                 $price['CODTAR'],
