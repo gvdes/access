@@ -975,4 +975,288 @@ class ProductController extends Controller{
         curl_close($ch);
         return $ex;
     }
+
+
+    public function pricesProducts()
+    {
+        $products = "SELECT
+            F_ART.CODART,
+            F_LTA.TARLTA,
+            F_LTA.PRELTA
+            FROM F_ART
+            INNER JOIN F_LTA ON F_LTA.ARTLTA = F_ART.CODART
+            WHERE F_LTA.TARLTA <> 7";
+        $exec = $this->con->prepare($products);
+        $exec->execute();
+        $codes = [];
+        while ($art = $exec->fetch(\PDO::FETCH_ASSOC)) {
+            $code = trim(utf8_encode($art['CODART']));
+            if ($code !== '') {
+                $codes[$code] = $code;
+            }
+        }
+        $codes = array_values($codes);
+        $exec->closeCursor();
+        $preciosDion = collect();
+        foreach (array_chunk($codes, 500) as $bloque) {
+            $precios = DB::table('product_prices as pp')
+                ->join('products as p', 'p.id', '=', 'pp._product')
+                ->where('p._status', '!=', 4)
+                ->where('pp._type', '!=', 7)
+                ->whereIn('p.code', $bloque)
+                ->select('p.code', 'pp._type', 'pp.price')
+                ->get();
+
+            foreach ($precios as $precio) {
+                $key = trim($precio->code) . '|' . $precio->_type;
+                $preciosDion->put($key, $precio);
+            }
+            unset($precios);
+        }
+        $exec = $this->con->prepare($products);
+        $exec->execute();
+
+        $diferencias = [];
+        $actualizados = 0;
+
+        while ($art = $exec->fetch(\PDO::FETCH_ASSOC)) {
+            $code = trim(utf8_encode($art['CODART']));
+            $type = $art['TARLTA'];
+            $key = $code . '|' . $type;
+            $precioDion = $preciosDion->get($key);
+            if (!$precioDion) {
+                continue;
+            }
+            if ((float)$art['PRELTA'] == (float)$precioDion->price) {
+                continue;
+            }
+            $update = "UPDATE F_LTA
+                    SET PRELTA = :price
+                    WHERE ARTLTA = :code
+                    AND TARLTA = :type";
+            $stmt = $this->con->prepare($update);
+            $stmt->execute([
+                ':price' => $precioDion->price,
+                ':code' => $art['CODART'],
+                ':type' => $type
+            ]);
+            $actualizados++;
+            $diferencias[] = [
+                'code' => $code,
+                '_type' => $type,
+                'priceAnterior' => $art['PRELTA'],
+                'priceNuevo' => $precioDion->price,
+                'actualizado' => true
+            ];
+        }
+        $exec->closeCursor();
+        return response()->json([
+            'total' => count($diferencias),
+        ]);
+    }
+
+    public function compareProducts(Request $request){
+        $insertados = [
+            "goals" => [],
+            "fails" => []
+        ];
+
+        $total = [
+            "productos_dion" => 0,
+            "existentes" => 0,
+            "faltantes" => 0,
+            "insertados" => 0,
+            "fallidos" => 0
+        ];
+
+        try {
+            $sql = "SELECT CODART FROM F_ART";
+            $exec = $this->conn->prepare($sql);
+            $exec->execute();
+
+            $existentes = [];
+
+            while ($row = $exec->fetch(\PDO::FETCH_ASSOC)) {
+                $codigo = trim($row['CODART']);
+
+                if ($codigo !== '') {
+                    $existentes[$codigo] = true;
+                }
+            }
+
+            $sql = "SELECT CODALM FROM F_ALM";
+            $exec = $this->conn->prepare($sql);
+            $exec->execute();
+            $almacenes = $exec->fetchAll(\PDO::FETCH_ASSOC);
+
+            $sql = "SELECT CODTAR FROM F_TAR";
+            $exec = $this->conn->prepare($sql);
+            $exec->execute();
+            $tarifas = $exec->fetchAll(\PDO::FETCH_ASSOC);
+
+            $productos = DB::table('products as p')
+                ->leftJoin('product_categories as c', 'c.id', '=', 'p._category')
+                ->leftJoin('product_categories as f', 'f.id', '=', 'c.root')
+                ->select(
+                    'p.id',
+                    'p.code',
+                    'p.barcode',
+                    'p.description',
+                    'p._provider',
+                    'p.reference',
+                    'p._maker',
+                    'p.pxc',
+                    'p.PIEZA',
+                    'p.refillable',
+                    'p.name',
+                    'p.cost',
+                    'p.large',
+                    'p.lage',
+                    'c.alias as categoria',
+                    'f.alias as familia'
+                )
+                ->where('c.deep', 2)
+                ->orderBy('p.id');
+
+            $productos->chunk(300, function ($bloque) use (
+                &$existentes,
+                &$insertados,
+                &$total,
+                $almacenes,
+                $tarifas
+            ) {
+
+                foreach ($bloque as $product) {
+                    $total['productos_dion']++;
+                    $codigo = trim($product->code);
+                    if ($codigo === '') {
+                        $total['fallidos']++;
+                        $insertados['fails'][] = "Producto sin código";
+                        continue;
+                    }
+                    if (isset($existentes[$codigo])) {
+                        $total['existentes']++;
+                        continue;
+                    }
+                    $total['faltantes']++;
+                    try {
+                        $ean = $product->barcode;
+                        $fam = trim($product->familia ?? '');
+                        $descripcion = trim($product->description ?? '');
+                        $desgen = substr($descripcion, 0, 50);
+                        $deset = substr($descripcion, 0, 30);
+                        $destic = substr($descripcion, 0, 20);
+                        $pro = $product->_provider;
+                        $ref = $product->reference;
+                        $fab = $product->_maker;
+                        $pxc = $product->pxc;
+                        $categoria = trim($product->categoria ?? '');
+                        $cost = $product->cost ?? 0;
+                        $date_format = date("d/m/Y");
+
+                        $articulofs = [
+                            $codigo,
+                            $ean,
+                            $fam,
+                            $desgen,
+                            $deset,
+                            $destic,
+                            $descripcion,
+                            $pxc,
+                            $product->name,
+                            $pro,
+                            $ref,
+                            $fab,
+                            $cost,
+                            $date_format,
+                            $date_format,
+                            $pxc,
+                            1,
+                            1,
+                            1,
+                            $categoria,
+                            $product->PIEZA,
+                            $product->refillable,
+                            null,
+                            $product->large,
+                            $product->lage,
+                            "Peso"
+                        ];
+
+                        $sql = "INSERT INTO F_ART (
+                            CODART,EANART,FAMART,DESART,DEEART,DETART,
+                            DLAART,EQUART,CCOART,PHAART,REFART,FTEART,
+                            PCOART,FALART,FUMART,UPPART,CANART,CAEART,
+                            UMEART,CP1ART,CP2ART,CP3ART,CP4ART,CP5ART,
+                            MPTART,UEQART
+                        ) VALUES (
+                            ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                        )";
+
+                        $exec = $this->conn->prepare($sql);
+                        $resultado = $exec->execute($articulofs);
+
+                        if (!$resultado) {
+                            throw new \Exception("No se pudo insertar F_ART");
+                        }
+                        $insertsto = "INSERT INTO F_STO (
+                            ARTSTO, ALMSTO, MINSTO, MAXSTO, ACTSTO, DISSTO
+                        ) VALUES (?, ?, ?, ?, ?, ?)";
+
+                        $execSto = $this->conn->prepare($insertsto);
+                        foreach ($almacenes as $alm) {
+                            $execSto->execute([
+                                $codigo,
+                                $alm['CODALM'],
+                                0,
+                                0,
+                                0,
+                                0
+                            ]);
+                        }
+                        $insertlta = "INSERT INTO F_LTA (
+                            TARLTA, ARTLTA, MARLTA, PRELTA
+                        ) VALUES (?, ?, ?, ?)";
+                        $execLta = $this->conn->prepare($insertlta);
+                        foreach ($tarifas as $price) {
+                            $execLta->execute([
+                                $price['CODTAR'],
+                                $codigo,
+                                0,
+                                0
+                            ]);
+                        }
+
+                        $existentes[$codigo] = true;
+
+                        $total['insertados']++;
+
+                        $insertados['goals'][] =
+                            "El producto " . $codigo . " se insertó correctamente";
+
+                    } catch (\Throwable $e) {
+
+                        $total['fallidos']++;
+
+                        $insertados['fails'][] =
+                            "Producto " . $codigo . ": " . $e->getMessage();
+                    }
+                }
+            });
+
+            return response()->json([
+                'success' => true,
+                'total' => $total,
+                'insertados' => $insertados
+            ], 200);
+
+        } catch (\Throwable $e) {
+
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage()
+            ], 500);
+        }
+    }
+
 }

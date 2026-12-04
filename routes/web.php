@@ -61,6 +61,8 @@ $router->group(['prefix' => 'product'], function () use ($router){
     $router->get('/depure','ProductController@productDepure');
     $router->post('/depurestor','ProductController@depureStore');
     $router->post('/insart','ProductController@insertart');
+    $router->get('/pricesProducts','ProductController@pricesProducts');
+    $router->get('/compareProducts','ProductController@compareProducts');
 });
 
 $router->group(['prefix' => 'client'], function () use ($router){
