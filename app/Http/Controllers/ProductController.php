@@ -1176,9 +1176,9 @@ class ProductController extends Controller{
                             $categoria,
                             "PIEZA",
                             $product->refillable,
-                            null,
                             $product->large,
                             $product->large,
+                            0,
                             "Peso"
                         ];
 
