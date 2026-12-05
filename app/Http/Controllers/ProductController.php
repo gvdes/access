@@ -1105,13 +1105,12 @@ class ProductController extends Controller{
                     'p._provider',
                     'p.reference',
                     'p._maker',
-                    'p.pxc',
-                    'p.PIEZA',
+                    'p.pieces',
                     'p.refillable',
                     'p.name',
                     'p.cost',
                     'p.large',
-                    'p.lage',
+                    'p.large',
                     'c.alias as categoria',
                     'f.alias as familia'
                 )
@@ -1149,7 +1148,7 @@ class ProductController extends Controller{
                         $pro = $product->_provider;
                         $ref = $product->reference;
                         $fab = $product->_maker;
-                        $pxc = $product->pxc;
+                        $pxc = $product->pieces;
                         $categoria = trim($product->categoria ?? '');
                         $cost = $product->cost ?? 0;
                         $date_format = date("d/m/Y");
@@ -1175,7 +1174,7 @@ class ProductController extends Controller{
                             1,
                             1,
                             $categoria,
-                            $product->PIEZA,
+                            "PIEZA",
                             $product->refillable,
                             null,
                             $product->large,
